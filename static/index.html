@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Runway — Monte Carlo Cash-Flow & Ruin-Risk Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">✈️</div>
+      <div>
+        <h1>Runway</h1>
+        <p>Stochastic Personal Cash-Flow &amp; Ruin-Risk Simulator</p>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <span id="runtimeBadge" class="pill-badge neutral">⚡ Ready</span>
+      <a href="/docs" target="_blank" rel="noopener" class="btn-outline">API Docs ↗</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Preset Personas Strip -->
+    <section class="presets-section">
+      <div class="section-label">
+        <span>Quick-Load Personas</span>
+        <small id="personaTagline">Select a profile or customize your own cash-flow parameters below</small>
+      </div>
+      <div id="presetList" class="preset-grid"></div>
+    </section>
+
+    <!-- 4 KPI Summary Cards -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-title">Survival Odds</span>
+          <span id="statusBadge" class="status-pill smooth">Smooth Landing</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpiSurvival" class="kpi-value">--%</span>
+          <span id="deltaSurvival" class="delta-badge hidden"></span>
+        </div>
+        <p class="kpi-sub">Probability balance stays above ₹0</p>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-title">Median Ending Balance</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpiMedian" class="kpi-value">₹--</span>
+          <span id="deltaMedian" class="delta-badge hidden"></span>
+        </div>
+        <p class="kpi-sub">50th percentile outcome at horizon end</p>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-title">95% Safety Buffer</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpiBuffer" class="kpi-value">₹--</span>
+          <span id="deltaBuffer" class="delta-badge hidden"></span>
+        </div>
+        <p class="kpi-sub">Starting cushion to keep ruin risk ≤ 5%</p>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-title">Zero-Balance Ruin Risk</span>
+        </div>
+        <div class="kpi-value-row">
+          <span id="kpiRuin" class="kpi-value">--%</span>
+        </div>
+        <p class="kpi-sub">Paths dipping below ₹0 in any month</p>
+      </div>
+    </section>
+
+    <!-- Main Workspace: Left Controls + Right Charts -->
+    <section class="workspace-grid">
+      <!-- Left Column: Baseline Form & What-If Sliders -->
+      <aside class="controls-column">
+        <div class="glass-card">
+          <div class="card-head">
+            <h2>1. Baseline Cash Flow</h2>
+            <button id="runBtn" type="button" class="btn-primary">Run Simulation</button>
+          </div>
+
+          <form id="simForm" class="input-grid">
+            <label class="field">
+              <span>Starting Balance (₹)</span>
+              <input type="number" id="starting_balance" min="0" step="500" value="6000" required />
+            </label>
+
+            <label class="field">
+              <span>Monthly Income (₹)</span>
+              <input type="number" id="monthly_income" min="0" step="500" value="10000" required />
+            </label>
+
+            <label class="field">
+              <span>Fixed Expenses (₹)</span>
+              <input type="number" id="fixed_expenses" min="0" step="250" value="5500" required />
+            </label>
+
+            <label class="field">
+              <span>Avg Variable Spend (₹)</span>
+              <input type="number" id="variable_expense_mean" min="0" step="250" value="3800" required />
+            </label>
+
+            <label class="field">
+              <span>Variable Volatility σ (₹)</span>
+              <input type="number" id="variable_expense_std" min="0" step="100" value="900" required />
+            </label>
+
+            <label class="field">
+              <span>Horizon (Months)</span>
+              <input type="number" id="months" min="1" max="60" step="1" value="12" required />
+            </label>
+
+            <label class="field">
+              <span>Shock Chance / Mo (%)</span>
+              <input type="number" id="shock_probability_pct" min="0" max="100" step="1" value="15" required />
+            </label>
+
+            <label class="field">
+              <span>Monte Carlo Paths</span>
+              <select id="n_simulations">
+                <option value="1000">1,000 paths</option>
+                <option value="5000" selected>5,000 paths</option>
+                <option value="10000">10,000 paths</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Min Shock Cost (₹)</span>
+              <input type="number" id="shock_min_cost" min="0" step="250" value="1500" required />
+            </label>
+
+            <label class="field">
+              <span>Max Shock Cost (₹)</span>
+              <input type="number" id="shock_max_cost" min="0" step="250" value="4500" required />
+            </label>
+          </form>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="lockSeed" checked />
+            <span>Lock random seed (42) for clean sensitivity testing</span>
+          </label>
+        </div>
+
+        <!-- What-If Sensitivity Lab -->
+        <div class="glass-card whatif-card">
+          <div class="card-head">
+            <div>
+              <h2>2. "What-If" Sensitivity Lab</h2>
+              <p class="card-sub">Drag sliders to compare Scenario B against Baseline</p>
+            </div>
+            <button id="resetWhatIfBtn" type="button" class="btn-ghost">Reset</button>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span>Cut Variable Spending</span>
+              <strong id="cutSpendLabel" class="slider-val">0%</strong>
+            </div>
+            <input type="range" id="cutSpendSlider" min="0" max="50" step="5" value="0" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span>Extra Monthly Side Income</span>
+              <strong id="extraIncomeLabel" class="slider-val">+₹0</strong>
+            </div>
+            <input type="range" id="extraIncomeSlider" min="0" max="15000" step="500" value="0" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <span>Boost Starting Cushion</span>
+              <strong id="extraBufferLabel" class="slider-val">+₹0</strong>
+            </div>
+            <input type="range" id="extraBufferSlider" min="0" max="20000" step="1000" value="0" />
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Column: Plotly Charts -->
+      <div class="charts-column">
+        <div class="glass-card chart-card">
+          <div class="card-head">
+            <div>
+              <h2>Projected Cash-Flow Fan Chart</h2>
+              <p class="card-sub">10th–90th percentile confidence band with median trajectory</p>
+            </div>
+          </div>
+          <div id="fanChart" class="plotly-box"></div>
+        </div>
+
+        <div class="glass-card chart-card">
+          <div class="card-head">
+            <div>
+              <h2>Ending Balance Distribution</h2>
+              <p class="card-sub">Distribution of final balances across simulated futures</p>
+            </div>
+          </div>
+          <div id="histChart" class="plotly-box small"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
